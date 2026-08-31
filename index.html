@@ -1,0 +1,1856 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BTC vs ETH 出块机制深度对比 - 科研级可视化</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://d3js.org/d3.v7.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Inter:wght@300;400;500;600;700&display=swap');
+        
+        :root {
+            --bg-primary: #020617;
+            --bg-secondary: #0f172a;
+            --bg-tertiary: #1e293b;
+            --eth-blue: #3b82f6;
+            --eth-blue-dim: rgba(59, 130, 246, 0.3);
+            --btc-orange: #f59e0b;
+            --btc-orange-dim: rgba(245, 158, 11, 0.3);
+            --text-primary: #f1f5f9;
+            --text-secondary: #94a3b8;
+            --text-dim: #64748b;
+            --border-color: #334155;
+            --success: #22c55e;
+            --danger: #ef4444;
+        }
+        
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Inter', system-ui, sans-serif;
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+        
+        /* 网格背景 */
+        .grid-bg {
+            background-image: 
+                linear-gradient(rgba(59, 130, 246, 0.03) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(59, 130, 246, 0.03) 1px, transparent 1px);
+            background-size: 40px 40px;
+        }
+        
+        .mono {
+            font-family: 'JetBrains Mono', monospace;
+        }
+        
+        /* 滚动条 */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: var(--bg-secondary);
+        }
+        ::-webkit-scrollbar-thumb {
+            background: var(--border-color);
+            border-radius: 3px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: var(--text-dim);
+        }
+        
+        /* 控制面板样式 */
+        .control-panel {
+            background: linear-gradient(180deg, var(--bg-secondary) 0%, var(--bg-primary) 100%);
+            border-right: 1px solid var(--border-color);
+        }
+        
+        .slider-container input[type="range"] {
+            -webkit-appearance: none;
+            width: 100%;
+            height: 4px;
+            background: var(--bg-tertiary);
+            border-radius: 2px;
+            outline: none;
+        }
+        .slider-container input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 14px;
+            height: 14px;
+            background: var(--eth-blue);
+            border-radius: 50%;
+            cursor: pointer;
+            transition: transform 0.2s;
+        }
+        .slider-container input[type="range"]::-webkit-slider-thumb:hover {
+            transform: scale(1.2);
+        }
+        
+        /* 画布容器 */
+        .canvas-container {
+            background: var(--bg-primary);
+            position: relative;
+        }
+        
+        /* BTC 样式 */
+        .btc-section {
+            border: 1px solid var(--btc-orange-dim);
+            background: linear-gradient(135deg, rgba(245, 158, 11, 0.05) 0%, transparent 100%);
+        }
+        .btc-glow {
+            box-shadow: 0 0 60px rgba(245, 158, 11, 0.1);
+        }
+        
+        /* ETH 样式 */
+        .eth-section {
+            border: 1px solid var(--eth-blue-dim);
+            background: linear-gradient(135deg, rgba(59, 130, 246, 0.05) 0%, transparent 100%);
+        }
+        .eth-glow {
+            box-shadow: 0 0 60px rgba(59, 130, 246, 0.1);
+        }
+        
+        /* 粒子动画 */
+        @keyframes float {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-10px); }
+        }
+        
+        @keyframes pulse-ring {
+            0% { transform: scale(0.8); opacity: 1; }
+            100% { transform: scale(2); opacity: 0; }
+        }
+        
+        @keyframes hash-scroll {
+            0% { transform: translateX(0); }
+            100% { transform: translateX(-50%); }
+        }
+        
+        .hash-scroll {
+            animation: hash-scroll 20s linear infinite;
+        }
+        
+        /* 状态指示器 */
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            animation: pulse 2s infinite;
+        }
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+        
+        /* 按钮样式 */
+        .btn-btc {
+            background: linear-gradient(135deg, var(--btc-orange) 0%, #d97706 100%);
+            color: #000;
+        }
+        .btn-btc:hover {
+            box-shadow: 0 0 20px var(--btc-orange-dim);
+        }
+        .btn-eth {
+            background: linear-gradient(135deg, var(--eth-blue) 0%, #2563eb 100%);
+            color: #fff;
+        }
+        .btn-eth:hover {
+            box-shadow: 0 0 20px var(--eth-blue-dim);
+        }
+        .btn-danger {
+            background: linear-gradient(135deg, var(--danger) 0%, #dc2626 100%);
+            color: #fff;
+        }
+        
+        /* 进度条 */
+        .progress-bar {
+            height: 4px;
+            background: var(--bg-tertiary);
+            border-radius: 2px;
+            overflow: hidden;
+        }
+        .progress-fill {
+            height: 100%;
+            transition: width 0.3s ease;
+        }
+        
+        /* 图表容器 */
+        .chart-container {
+            background: var(--bg-secondary);
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+        }
+        
+        /* 数学公式 */
+        .formula {
+            font-family: 'JetBrains Mono', monospace;
+            background: var(--bg-tertiary);
+            padding: 8px 12px;
+            border-radius: 4px;
+            font-size: 12px;
+            color: var(--text-secondary);
+        }
+        
+        /* 涟漪效果 */
+        .ripple {
+            position: absolute;
+            border-radius: 50%;
+            animation: ripple-anim 1s ease-out forwards;
+            pointer-events: none;
+        }
+        @keyframes ripple-anim {
+            0% { transform: scale(0); opacity: 1; }
+            100% { transform: scale(4); opacity: 0; }
+        }
+        
+        /* 标签页切换 */
+        .tab-active {
+            border-bottom: 2px solid var(--eth-blue);
+            color: var(--text-primary);
+        }
+        
+        /* 验证者节点 */
+        .validator-node {
+            transition: all 0.3s ease;
+        }
+        .validator-node:hover {
+            transform: scale(1.5);
+        }
+        .validator-node.proposer {
+            filter: drop-shadow(0 0 10px var(--eth-blue));
+        }
+        
+        /* 矿工节点 */
+        .miner-node {
+            transition: all 0.3s ease;
+        }
+        .miner-node.active {
+            filter: drop-shadow(0 0 10px var(--btc-orange));
+        }
+        
+        /* 区块链历史 */
+        .block-chain {
+            display: flex;
+            align-items: center;
+            gap: 2px;
+            overflow-x: auto;
+            padding: 10px 0;
+        }
+        .block-item {
+            min-width: 50px;
+            height: 50px;
+            border-radius: 6px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            font-size: 10px;
+            transition: all 0.3s ease;
+        }
+        .block-item:hover {
+            transform: translateY(-4px);
+        }
+        .chain-link {
+            width: 20px;
+            height: 2px;
+            background: var(--border-color);
+        }
+    </style>
+</head>
+<body class="grid-bg">
+    <div class="flex h-screen">
+        <!-- 左侧控制面板 -->
+        <aside class="control-panel w-72 flex-shrink-0 overflow-y-auto p-4">
+            <div class="mb-6">
+                <h1 class="text-lg font-semibold mb-1">共识机制模拟器</h1>
+                <p class="text-xs text-slate-500">BTC PoW vs ETH PoS</p>
+            </div>
+            
+            <!-- 全局控制 -->
+            <div class="mb-6">
+                <h3 class="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3">全局控制</h3>
+                <div class="space-y-4">
+                    <div class="flex items-center gap-2">
+                        <button id="playPauseBtn" class="flex items-center gap-2 px-3 py-2 bg-slate-800 hover:bg-slate-700 rounded text-sm transition">
+                            <i data-lucide="play" class="w-4 h-4"></i>
+                            <span>开始模拟</span>
+                        </button>
+                        <button id="resetBtn" class="p-2 bg-slate-800 hover:bg-slate-700 rounded transition">
+                            <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
+                        </button>
+                    </div>
+                    
+                    <div class="slider-container">
+                        <div class="flex justify-between text-xs text-slate-400 mb-1">
+                            <span>播放速度</span>
+                            <span id="speedValue">1.0x</span>
+                        </div>
+                        <input type="range" id="speedSlider" min="0.1" max="10" step="0.1" value="1">
+                        <div class="flex justify-between text-xs text-slate-500 mt-1">
+                            <span>0.1x</span>
+                            <span>10x</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- BTC 参数 -->
+            <div class="mb-6 p-3 rounded-lg btc-section">
+                <h3 class="text-xs font-semibold text-amber-400 uppercase tracking-wider mb-3 flex items-center gap-2">
+                    <i data-lucide="bitcoin" class="w-4 h-4"></i>
+                    BTC PoW 参数
+                </h3>
+                <div class="space-y-4">
+                    <div class="slider-container">
+                        <div class="flex justify-between text-xs text-slate-400 mb-1">
+                            <span>全网算力 (EH/s)</span>
+                            <span id="hashRateValue">500</span>
+                        </div>
+                        <input type="range" id="hashRateSlider" min="100" max="1000" value="500" class="[&::-webkit-slider-thumb]:!bg-amber-500">
+                    </div>
+                    
+                    <div class="slider-container">
+                        <div class="flex justify-between text-xs text-slate-400 mb-1">
+                            <span>矿工节点数</span>
+                            <span id="minerCountValue">50</span>
+                        </div>
+                        <input type="range" id="minerCountSlider" min="10" max="100" value="50" class="[&::-webkit-slider-thumb]:!bg-amber-500">
+                    </div>
+                    
+                    <div class="slider-container">
+                        <div class="flex justify-between text-xs text-slate-400 mb-1">
+                            <span>Mempool 交易数</span>
+                            <span id="mempoolSizeValue">2000</span>
+                        </div>
+                        <input type="range" id="mempoolSizeSlider" min="500" max="5000" value="2000" class="[&::-webkit-slider-thumb]:!bg-amber-500">
+                    </div>
+                    
+                    <div class="text-xs space-y-1">
+                        <div class="flex justify-between">
+                            <span class="text-slate-500">当前难度</span>
+                            <span class="mono text-amber-400" id="btcDifficulty">67.31T</span>
+                        </div>
+                        <div class="flex justify-between">
+                            <span class="text-slate-500">目标值前导零</span>
+                            <span class="mono text-amber-400" id="btcLeadingZeros">19</span>
+                        </div>
+                        <div class="flex justify-between">
+                            <span class="text-slate-500">2016区块计数</span>
+                            <span class="mono text-amber-400" id="btcBlockCounter">0 / 2016</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- ETH 参数 -->
+            <div class="mb-6 p-3 rounded-lg eth-section">
+                <h3 class="text-xs font-semibold text-blue-400 uppercase tracking-wider mb-3 flex items-center gap-2">
+                    <i data-lucide="hexagon" class="w-4 h-4"></i>
+                    ETH PoS 参数
+                </h3>
+                <div class="space-y-4">
+                    <div class="slider-container">
+                        <div class="flex justify-between text-xs text-slate-400 mb-1">
+                            <span>活跃验证者数</span>
+                            <span id="validatorCountValue">500000</span>
+                        </div>
+                        <input type="range" id="validatorCountSlider" min="100000" max="1000000" step="10000" value="500000" class="[&::-webkit-slider-thumb]:!bg-blue-500">
+                    </div>
+                    
+                    <div class="slider-container">
+                        <div class="flex justify-between text-xs text-slate-400 mb-1">
+                            <span>网络延迟 (ms)</span>
+                            <span id="networkLatencyValue">100</span>
+                        </div>
+                        <input type="range" id="networkLatencySlider" min="10" max="500" value="100" class="[&::-webkit-slider-thumb]:!bg-blue-500">
+                    </div>
+                    
+                    <div class="text-xs space-y-1">
+                        <div class="flex justify-between">
+                            <span class="text-slate-500">当前 Epoch</span>
+                            <span class="mono text-blue-400" id="ethEpoch">245678</span>
+                        </div>
+                        <div class="flex justify-between">
+                            <span class="text-slate-500">Slot 进度</span>
+                            <span class="mono text-blue-400" id="ethSlotProgress">0 / 32</span>
+                        </div>
+                        <div class="flex justify-between">
+                            <span class="text-slate-500">质押总量</span>
+                            <span class="mono text-blue-400" id="ethTotalStake">32M ETH</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- 故障注入 -->
+            <div class="mb-6">
+                <h3 class="text-xs font-semibold text-red-400 uppercase tracking-wider mb-3 flex items-center gap-2">
+                    <i data-lucide="alert-triangle" class="w-4 h-4"></i>
+                    故障注入模式
+                </h3>
+                <div class="space-y-2">
+                    <button id="attack51Btn" class="w-full text-left px-3 py-2 bg-slate-800 hover:bg-red-900/30 border border-slate-700 hover:border-red-500/50 rounded text-xs transition flex items-center gap-2">
+                        <i data-lucide="shield-alert" class="w-4 h-4 text-red-400"></i>
+                        <div>
+                            <div class="text-slate-200">51% 攻击模拟</div>
+                            <div class="text-slate-500">BTC 链分叉</div>
+                        </div>
+                    </button>
+                    <button id="validatorOfflineBtn" class="w-full text-left px-3 py-2 bg-slate-800 hover:bg-red-900/30 border border-slate-700 hover:border-red-500/50 rounded text-xs transition flex items-center gap-2">
+                        <i data-lucide="wifi-off" class="w-4 h-4 text-red-400"></i>
+                        <div>
+                            <div class="text-slate-200">验证者大规模掉线</div>
+                            <div class="text-slate-500">ETH 出块延迟</div>
+                        </div>
+                    </button>
+                </div>
+            </div>
+            
+            <!-- 图例说明 -->
+            <div class="text-xs text-slate-500 space-y-2">
+                <div class="flex items-center gap-2">
+                    <div class="w-3 h-3 rounded-full bg-amber-500"></div>
+                    <span>BTC 矿工节点</span>
+                </div>
+                <div class="flex items-center gap-2">
+                    <div class="w-3 h-3 rounded-full bg-blue-500"></div>
+                    <span>ETH 验证者节点</span>
+                </div>
+                <div class="flex items-center gap-2">
+                    <div class="w-3 h-3 rounded-full bg-green-500"></div>
+                    <span>已确认区块</span>
+                </div>
+                <div class="flex items-center gap-2">
+                    <div class="w-3 h-3 rounded-full bg-slate-500 animate-pulse"></div>
+                    <span>待确认</span>
+                </div>
+            </div>
+        </aside>
+        
+        <!-- 中间画布区域 -->
+        <main class="flex-1 flex flex-col overflow-hidden">
+            <!-- 标签切换 -->
+            <div class="flex border-b border-slate-700 bg-slate-900/50">
+                <button class="tab-btn tab-active px-6 py-3 text-sm font-medium transition" data-tab="split">
+                    并排对比
+                </button>
+                <button class="tab-btn px-6 py-3 text-sm font-medium text-slate-400 hover:text-slate-200 transition" data-tab="btc">
+                    BTC 专注
+                </button>
+                <button class="tab-btn px-6 py-3 text-sm font-medium text-slate-400 hover:text-slate-200 transition" data-tab="eth">
+                    ETH 专注
+                </button>
+            </div>
+            
+            <!-- 画布容器 -->
+            <div class="flex-1 flex overflow-hidden" id="canvasContainer">
+                <!-- BTC 画布 -->
+                <div class="btc-canvas flex-1 flex flex-col border-r border-slate-700" id="btcCanvas">
+                    <div class="p-3 border-b border-slate-700 bg-slate-900/30">
+                        <div class="flex items-center justify-between">
+                            <div class="flex items-center gap-2">
+                                <div class="w-2 h-2 rounded-full bg-amber-500 status-dot"></div>
+                                <span class="text-sm font-medium text-amber-400">Bitcoin - 工作量证明 (PoW)</span>
+                            </div>
+                            <div class="text-xs text-slate-500 mono" id="btcStatus">等待开始...</div>
+                        </div>
+                    </div>
+                    
+                    <!-- BTC 主画布 -->
+                    <div class="flex-1 relative overflow-hidden">
+                        <svg id="btcSvg" class="w-full h-full"></svg>
+                        
+                        <!-- Hash 滚动显示 -->
+                        <div class="absolute bottom-20 left-0 right-0 overflow-hidden bg-slate-900/80 py-2 border-y border-slate-700">
+                            <div class="mono text-xs text-amber-400/80 whitespace-nowrap hash-scroll" id="hashDisplay">
+                                Hash(Header + Nonce) = 0x0000000000000000000... 等待计算...
+                            </div>
+                        </div>
+                        
+                        <!-- 区块链历史 -->
+                        <div class="absolute bottom-0 left-0 right-0 bg-slate-900/90 p-2 border-t border-slate-700">
+                            <div class="text-xs text-slate-500 mb-1">区块链历史</div>
+                            <div class="block-chain" id="btcBlockchain">
+                                <div class="block-item bg-amber-500/20 border border-amber-500/50 text-amber-400">
+                                    <span class="font-semibold">#0</span>
+                                    <span class="text-slate-500">创世块</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- ETH 画布 -->
+                <div class="eth-canvas flex-1 flex flex-col" id="ethCanvas">
+                    <div class="p-3 border-b border-slate-700 bg-slate-900/30">
+                        <div class="flex items-center justify-between">
+                            <div class="flex items-center gap-2">
+                                <div class="w-2 h-2 rounded-full bg-blue-500 status-dot"></div>
+                                <span class="text-sm font-medium text-blue-400">Ethereum - 权益证明 (PoS)</span>
+                            </div>
+                            <div class="text-xs text-slate-500 mono" id="ethStatus">等待开始...</div>
+                        </div>
+                    </div>
+                    
+                    <!-- ETH 主画布 -->
+                    <div class="flex-1 relative overflow-hidden">
+                        <svg id="ethSvg" class="w-full h-full"></svg>
+                        
+                        <!-- Slot 计时器 -->
+                        <div class="absolute top-4 left-1/2 -translate-x-1/2">
+                            <div class="relative w-32 h-32">
+                                <svg class="w-full h-full -rotate-90">
+                                    <circle cx="64" cy="64" r="58" fill="none" stroke="#1e293b" stroke-width="6"/>
+                                    <circle id="slotTimerCircle" cx="64" cy="64" r="58" fill="none" stroke="#3b82f6" stroke-width="6" 
+                                            stroke-dasharray="364.4" stroke-dashoffset="364.4" stroke-linecap="round"/>
+                                </svg>
+                                <div class="absolute inset-0 flex flex-col items-center justify-center">
+                                    <span class="text-2xl font-bold text-blue-400" id="slotTimer">12</span>
+                                    <span class="text-xs text-slate-500">秒</span>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <!-- Epoch 进度条 -->
+                        <div class="absolute top-4 right-4 w-48">
+                            <div class="text-xs text-slate-500 mb-1">Epoch 进度 (32 Slots)</div>
+                            <div class="progress-bar">
+                                <div class="progress-fill bg-blue-500" id="epochProgress" style="width: 0%"></div>
+                            </div>
+                            <div class="flex justify-between text-xs text-slate-600 mt-1">
+                                <span id="epochSlotCount">0/32</span>
+                                <span id="epochNumber">Epoch #245678</span>
+                            </div>
+                        </div>
+                        
+                        <!-- 投票权重 -->
+                        <div class="absolute bottom-20 left-4 right-4 bg-slate-900/80 p-3 rounded border border-slate-700">
+                            <div class="flex justify-between text-xs mb-2">
+                                <span class="text-slate-400">Attestation 投票权重</span>
+                                <span class="text-blue-400" id="attestationPercent">0%</span>
+                            </div>
+                            <div class="progress-bar h-2">
+                                <div class="progress-fill bg-gradient-to-r from-blue-600 to-cyan-400" id="attestationBar" style="width: 0%"></div>
+                            </div>
+                            <div class="flex justify-between text-xs text-slate-600 mt-1">
+                                <span>0%</span>
+                                <span class="text-green-400">2/3 阈值</span>
+                                <span>100%</span>
+                            </div>
+                        </div>
+                        
+                        <!-- 区块链历史 -->
+                        <div class="absolute bottom-0 left-0 right-0 bg-slate-900/90 p-2 border-t border-slate-700">
+                            <div class="text-xs text-slate-500 mb-1">Beacon Chain</div>
+                            <div class="block-chain" id="ethBlockchain">
+                                <div class="block-item bg-blue-500/20 border border-blue-500/50 text-blue-400">
+                                    <span class="font-semibold">#0</span>
+                                    <span class="text-slate-500">创世块</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </main>
+        
+        <!-- 右侧状态面板 -->
+        <aside class="w-80 flex-shrink-0 border-l border-slate-700 bg-slate-900/50 overflow-y-auto">
+            <div class="p-4">
+                <h2 class="text-sm font-semibold mb-4">实时状态监控</h2>
+                
+                <!-- BTC 状态 -->
+                <div class="mb-6 p-3 rounded-lg btc-section">
+                    <h3 class="text-xs font-semibold text-amber-400 mb-3">BTC 出块状态</h3>
+                    <div class="space-y-3">
+                        <div class="flex justify-between items-center">
+                            <span class="text-xs text-slate-500">当前阶段</span>
+                            <span class="text-xs px-2 py-1 rounded bg-amber-500/20 text-amber-400" id="btcPhase">T+0 Mempool</span>
+                        </div>
+                        <div>
+                            <div class="flex justify-between text-xs mb-1">
+                                <span class="text-slate-500">挖矿进度</span>
+                                <span class="text-amber-400" id="miningProgress">0%</span>
+                            </div>
+                            <div class="progress-bar">
+                                <div class="progress-fill bg-amber-500" id="miningBar" style="width: 0%"></div>
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-2 gap-2 text-xs">
+                            <div class="bg-slate-800 p-2 rounded">
+                                <div class="text-slate-500">尝试次数</div>
+                                <div class="text-amber-400 mono text-lg" id="nonceAttempts">0</div>
+                            </div>
+                            <div class="bg-slate-800 p-2 rounded">
+                                <div class="text-slate-500">已出块</div>
+                                <div class="text-amber-400 mono text-lg" id="btcBlockCount">0</div>
+                            </div>
+                        </div>
+                        <div class="text-xs">
+                            <div class="text-slate-500 mb-1">最新区块哈希</div>
+                            <div class="mono text-amber-400/80 break-all text-xs bg-slate-800 p-2 rounded" id="latestBtcHash">
+                                等待出块...
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- ETH 状态 -->
+                <div class="mb-6 p-3 rounded-lg eth-section">
+                    <h3 class="text-xs font-semibold text-blue-400 mb-3">ETH 出块状态</h3>
+                    <div class="space-y-3">
+                        <div class="flex justify-between items-center">
+                            <span class="text-xs text-slate-500">当前阶段</span>
+                            <span class="text-xs px-2 py-1 rounded bg-blue-500/20 text-blue-400" id="ethPhase">T=0s 初始化</span>
+                        </div>
+                        <div>
+                            <div class="flex justify-between text-xs mb-1">
+                                <span class="text-slate-500">Slot 进度</span>
+                                <span class="text-blue-400" id="slotProgress">0/12s</span>
+                            </div>
+                            <div class="progress-bar">
+                                <div class="progress-fill bg-blue-500" id="slotBar" style="width: 0%"></div>
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-2 gap-2 text-xs">
+                            <div class="bg-slate-800 p-2 rounded">
+                                <div class="text-slate-500">当前 Proposer</div>
+                                <div class="text-blue-400 mono" id="currentProposer">-</div>
+                            </div>
+                            <div class="bg-slate-800 p-2 rounded">
+                                <div class="text-slate-500">已出块</div>
+                                <div class="text-blue-400 mono text-lg" id="ethBlockCount">0</div>
+                            </div>
+                        </div>
+                        <div class="text-xs">
+                            <div class="text-slate-500 mb-1">Casper FFG 检查点</div>
+                            <div class="flex items-center gap-2">
+                                <div class="flex-1">
+                                    <div class="text-slate-600">Justified</div>
+                                    <div class="mono text-green-400" id="justifiedCheckpoint">#0</div>
+                                </div>
+                                <div class="text-slate-600">-></div>
+                                <div class="flex-1">
+                                    <div class="text-slate-600">Finalized</div>
+                                    <div class="mono text-cyan-400" id="finalizedCheckpoint">#0</div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- 统计对比 -->
+                <div class="mb-6">
+                    <h3 class="text-xs font-semibold text-slate-400 mb-3">性能对比统计</h3>
+                    <div class="space-y-3">
+                        <div class="chart-container p-3">
+                            <div class="text-xs text-slate-500 mb-2">出块时间分布</div>
+                            <div class="h-24" id="blockTimeChart"></div>
+                        </div>
+                        <div class="chart-container p-3">
+                            <div class="text-xs text-slate-500 mb-2">能耗对比</div>
+                            <div class="flex items-end gap-4 h-20">
+                                <div class="flex-1">
+                                    <div class="bg-amber-500/30 border border-amber-500 rounded-t" style="height: 90%"></div>
+                                    <div class="text-xs text-center mt-1 text-amber-400">BTC</div>
+                                    <div class="text-xs text-center text-slate-500">~150 TWh/年</div>
+                                </div>
+                                <div class="flex-1">
+                                    <div class="bg-blue-500/30 border border-blue-500 rounded-t" style="height: 5%"></div>
+                                    <div class="text-xs text-center mt-1 text-blue-400">ETH</div>
+                                    <div class="text-xs text-center text-slate-500">~0.01 TWh/年</div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- 公式参考 -->
+                <div>
+                    <h3 class="text-xs font-semibold text-slate-400 mb-3">核心公式</h3>
+                    <div class="space-y-2">
+                        <div class="formula">
+                            <div class="text-slate-400 text-xs mb-1">BTC 难度条件:</div>
+                            <div>Hash(Header + Nonce) < Target</div>
+                        </div>
+                        <div class="formula">
+                            <div class="text-slate-400 text-xs mb-1">ETH 共识阈值:</div>
+                            <div>Attestations >= 2/3 * Committee</div>
+                        </div>
+                        <div class="formula">
+                            <div class="text-slate-400 text-xs mb-1">BTC 难度调整:</div>
+                            <div>New = Old * (2016 * 10min / ActualTime)</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </aside>
+    </div>
+    
+    <script>
+        // ==================== 全局状态 ====================
+        const state = {
+            isRunning: false,
+            speed: 1,
+            
+            // BTC 状态
+            btc: {
+                hashRate: 500,
+                minerCount: 50,
+                mempoolSize: 2000,
+                difficulty: 67.31,
+                leadingZeros: 19,
+                blockCounter: 0,
+                blockHeight: 0,
+                nonce: 0,
+                nonceAttempts: 0,
+                phase: 'idle', // idle, mempool, mining, success
+                currentHash: '',
+                blocks: [{ height: 0, hash: '000000000019d6689c085ae165831e934ff763ae46a2a6c172b3f1b60a8ce26f', timestamp: Date.now() }],
+                miners: [],
+                transactions: [],
+                candidateBlock: null,
+                miningProgress: 0,
+                attackMode: false
+            },
+            
+            // ETH 状态
+            eth: {
+                validatorCount: 500000,
+                networkLatency: 100,
+                epoch: 245678,
+                slot: 0,
+                slotTime: 0,
+                phase: 'idle', // idle, init, proposer, attestation, finalize
+                proposer: null,
+                attestations: 0,
+                attestationTarget: 0,
+                blockHeight: 0,
+                blocks: [{ height: 0, slot: 0, hash: '0x0000000000000000000000000000000000000000000000000000000000000000', finalized: true }],
+                validators: [],
+                committee: [],
+                justifiedCheckpoint: 0,
+                finalizedCheckpoint: 0,
+                offlineMode: false
+            }
+        };
+        
+        // ==================== 初始化 ====================
+        document.addEventListener('DOMContentLoaded', () => {
+            lucide.createIcons();
+            initBTCCanvas();
+            initETHCanvas();
+            initControls();
+            initBlockTimeChart();
+        });
+        
+        // ==================== BTC Canvas 初始化 ====================
+        function initBTCCanvas() {
+            const svg = d3.select('#btcSvg');
+            const container = document.getElementById('btcCanvas');
+            const width = container.clientWidth;
+            const height = container.clientHeight - 120;
+            
+            svg.attr('viewBox', `0 0 ${width} ${height}`);
+            
+            // 创建渐变
+            const defs = svg.append('defs');
+            
+            const radialGradient = defs.append('radialGradient')
+                .attr('id', 'btcGlow')
+                .attr('cx', '50%').attr('cy', '50%').attr('r', '50%');
+            radialGradient.append('stop').attr('offset', '0%').attr('stop-color', '#f59e0b').attr('stop-opacity', 0.8);
+            radialGradient.append('stop').attr('offset', '100%').attr('stop-color', '#f59e0b').attr('stop-opacity', 0);
+            
+            // 背景层
+            svg.append('g').attr('class', 'bg-layer');
+            
+            // Mempool 层
+            svg.append('g').attr('class', 'mempool-layer');
+            
+            // 候选区块层
+            svg.append('g').attr('class', 'candidate-layer');
+            
+            // 矿工层
+            svg.append('g').attr('class', 'miner-layer');
+            
+            // Hash 粒子层
+            svg.append('g').attr('class', 'hash-layer');
+            
+            // 初始化矿工节点
+            initMiners(width, height);
+            
+            // 初始化交易池
+            initMempool(width, height);
+        }
+        
+        function initMiners(width, height) {
+            const minerLayer = d3.select('#btcSvg .miner-layer');
+            const centerX = width / 2;
+            const centerY = height / 2 - 30;
+            const radius = Math.min(width, height) / 3;
+            
+            state.btc.miners = [];
+            for (let i = 0; i < state.btc.minerCount; i++) {
+                const angle = (i / state.btc.minerCount) * Math.PI * 2;
+                const x = centerX + Math.cos(angle) * radius;
+                const y = centerY + Math.sin(angle) * radius;
+                state.btc.miners.push({ id: i, x, y, active: false, hashPower: Math.random() * 10 + 5 });
+            }
+            
+            minerLayer.selectAll('.miner-node')
+                .data(state.btc.miners)
+                .enter()
+                .append('circle')
+                .attr('class', 'miner-node')
+                .attr('cx', d => d.x)
+                .attr('cy', d => d.y)
+                .attr('r', 4)
+                .attr('fill', '#f59e0b')
+                .attr('opacity', 0.6);
+        }
+        
+        function initMempool(width, height) {
+            const mempoolLayer = d3.select('#btcSvg .mempool-layer');
+            const mempoolX = 60;
+            const mempoolY = height / 2 - 30;
+            const mempoolWidth = 80;
+            const mempoolHeight = 150;
+            
+            // Mempool 容器
+            mempoolLayer.append('rect')
+                .attr('x', mempoolX - mempoolWidth/2)
+                .attr('y', mempoolY - mempoolHeight/2)
+                .attr('width', mempoolWidth)
+                .attr('height', mempoolHeight)
+                .attr('rx', 8)
+                .attr('fill', 'rgba(245, 158, 11, 0.1)')
+                .attr('stroke', 'rgba(245, 158, 11, 0.3)')
+                .attr('stroke-width', 1);
+            
+            mempoolLayer.append('text')
+                .attr('x', mempoolX)
+                .attr('y', mempoolY - mempoolHeight/2 - 10)
+                .attr('text-anchor', 'middle')
+                .attr('fill', '#94a3b8')
+                .attr('font-size', 10)
+                .text('Mempool');
+            
+            // 生成交易粒子
+            state.btc.transactions = [];
+            for (let i = 0; i < 100; i++) {
+                const fee = Math.random();
+                state.btc.transactions.push({
+                    id: i,
+                    x: mempoolX + (Math.random() - 0.5) * (mempoolWidth - 10),
+                    y: mempoolY + (Math.random() - 0.5) * (mempoolHeight - 10),
+                    fee: fee,
+                    size: 2 + fee * 3
+                });
+            }
+            
+            mempoolLayer.selectAll('.tx-particle')
+                .data(state.btc.transactions)
+                .enter()
+                .append('circle')
+                .attr('class', 'tx-particle')
+                .attr('cx', d => d.x)
+                .attr('cy', d => d.y)
+                .attr('r', d => d.size)
+                .attr('fill', d => d.fee > 0.7 ? '#f59e0b' : d.fee > 0.4 ? '#fbbf24' : '#fcd34d')
+                .attr('opacity', d => 0.3 + d.fee * 0.7);
+        }
+        
+        // ==================== ETH Canvas 初始化 ====================
+        function initETHCanvas() {
+            const svg = d3.select('#ethSvg');
+            const container = document.getElementById('ethCanvas');
+            const width = container.clientWidth;
+            const height = container.clientHeight - 120;
+            
+            svg.attr('viewBox', `0 0 ${width} ${height}`);
+            
+            // 创建渐变
+            const defs = svg.append('defs');
+            
+            const ethGlow = defs.append('radialGradient')
+                .attr('id', 'ethGlow')
+                .attr('cx', '50%').attr('cy', '50%').attr('r', '50%');
+            ethGlow.append('stop').attr('offset', '0%').attr('stop-color', '#3b82f6').attr('stop-opacity', 0.8);
+            ethGlow.append('stop').attr('offset', '100%').attr('stop-color', '#3b82f6').attr('stop-opacity', 0);
+            
+            // 背景层
+            svg.append('g').attr('class', 'bg-layer');
+            
+            // 验证者层
+            svg.append('g').attr('class', 'validator-layer');
+            
+            // 中心区块层
+            svg.append('g').attr('class', 'block-layer');
+            
+            // Attestation 光流层
+            svg.append('g').attr('class', 'attestation-layer');
+            
+            // RANDAO 光束层
+            svg.append('g').attr('class', 'randao-layer');
+            
+            // 初始化验证者
+            initValidators(width, height);
+        }
+        
+        function initValidators(width, height) {
+            const validatorLayer = d3.select('#ethSvg .validator-layer');
+            const centerX = width / 2;
+            const centerY = height / 2;
+            const radius = Math.min(width, height) / 3;
+            
+            // 显示的验证者数量（视觉上）
+            const displayCount = 200;
+            state.eth.validators = [];
+            
+            for (let i = 0; i < displayCount; i++) {
+                const angle = (i / displayCount) * Math.PI * 2;
+                const r = radius + (Math.random() - 0.5) * 40;
+                const x = centerX + Math.cos(angle) * r;
+                const y = centerY + Math.sin(angle) * r;
+                state.eth.validators.push({ 
+                    id: i, 
+                    x, 
+                    y, 
+                    stake: 32 + Math.random() * 100,
+                    isProposer: false,
+                    inCommittee: false
+                });
+            }
+            
+            validatorLayer.selectAll('.validator-node')
+                .data(state.eth.validators)
+                .enter()
+                .append('circle')
+                .attr('class', 'validator-node')
+                .attr('cx', d => d.x)
+                .attr('cy', d => d.y)
+                .attr('r', 3)
+                .attr('fill', '#3b82f6')
+                .attr('opacity', 0.4);
+            
+            // 中心区块位置
+            const blockLayer = d3.select('#ethSvg .block-layer');
+            blockLayer.append('circle')
+                .attr('class', 'center-block')
+                .attr('cx', centerX)
+                .attr('cy', centerY)
+                .attr('r', 40)
+                .attr('fill', 'rgba(59, 130, 246, 0.1)')
+                .attr('stroke', 'rgba(59, 130, 246, 0.3)')
+                .attr('stroke-width', 2)
+                .attr('stroke-dasharray', '5,5');
+        }
+        
+        // ==================== 控制器初始化 ====================
+        function initControls() {
+            // 播放/暂停
+            document.getElementById('playPauseBtn').addEventListener('click', toggleSimulation);
+            document.getElementById('resetBtn').addEventListener('click', resetSimulation);
+            
+            // 速度控制
+            document.getElementById('speedSlider').addEventListener('input', (e) => {
+                state.speed = parseFloat(e.target.value);
+                document.getElementById('speedValue').textContent = state.speed.toFixed(1) + 'x';
+            });
+            
+            // BTC 参数
+            document.getElementById('hashRateSlider').addEventListener('input', (e) => {
+                state.btc.hashRate = parseInt(e.target.value);
+                document.getElementById('hashRateValue').textContent = state.btc.hashRate;
+            });
+            
+            document.getElementById('minerCountSlider').addEventListener('input', (e) => {
+                state.btc.minerCount = parseInt(e.target.value);
+                document.getElementById('minerCountValue').textContent = state.btc.minerCount;
+                reinitMiners();
+            });
+            
+            document.getElementById('mempoolSizeSlider').addEventListener('input', (e) => {
+                state.btc.mempoolSize = parseInt(e.target.value);
+                document.getElementById('mempoolSizeValue').textContent = state.btc.mempoolSize;
+            });
+            
+            // ETH 参数
+            document.getElementById('validatorCountSlider').addEventListener('input', (e) => {
+                state.eth.validatorCount = parseInt(e.target.value);
+                document.getElementById('validatorCountValue').textContent = state.eth.validatorCount;
+            });
+            
+            document.getElementById('networkLatencySlider').addEventListener('input', (e) => {
+                state.eth.networkLatency = parseInt(e.target.value);
+                document.getElementById('networkLatencyValue').textContent = state.eth.networkLatency;
+            });
+            
+            // 故障注入
+            document.getElementById('attack51Btn').addEventListener('click', () => {
+                state.btc.attackMode = !state.btc.attackMode;
+                document.getElementById('attack51Btn').classList.toggle('!bg-red-900/50', state.btc.attackMode);
+            });
+            
+            document.getElementById('validatorOfflineBtn').addEventListener('click', () => {
+                state.eth.offlineMode = !state.eth.offlineMode;
+                document.getElementById('validatorOfflineBtn').classList.toggle('!bg-red-900/50', state.eth.offlineMode);
+            });
+            
+            // 标签页切换
+            document.querySelectorAll('.tab-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('tab-active'));
+                    btn.classList.add('tab-active');
+                    
+                    const tab = btn.dataset.tab;
+                    const btcCanvas = document.getElementById('btcCanvas');
+                    const ethCanvas = document.getElementById('ethCanvas');
+                    
+                    if (tab === 'btc') {
+                        btcCanvas.style.display = 'flex';
+                        ethCanvas.style.display = 'none';
+                    } else if (tab === 'eth') {
+                        btcCanvas.style.display = 'none';
+                        ethCanvas.style.display = 'flex';
+                    } else {
+                        btcCanvas.style.display = 'flex';
+                        ethCanvas.style.display = 'flex';
+                    }
+                });
+            });
+        }
+        
+        function reinitMiners() {
+            const svg = d3.select('#btcSvg');
+            const container = document.getElementById('btcCanvas');
+            const width = container.clientWidth;
+            const height = container.clientHeight - 120;
+            
+            svg.select('.miner-layer').selectAll('*').remove();
+            initMiners(width, height);
+        }
+        
+        // ==================== 模拟控制 ====================
+        let btcAnimationId, ethAnimationId;
+        let lastTime = 0;
+        
+        function toggleSimulation() {
+            state.isRunning = !state.isRunning;
+            const btn = document.getElementById('playPauseBtn');
+            
+            if (state.isRunning) {
+                btn.innerHTML = '<i data-lucide="pause" class="w-4 h-4"></i><span>暂停模拟</span>';
+                lucide.createIcons();
+                lastTime = performance.now();
+                runBTCSimulation();
+                runETHSimulation();
+            } else {
+                btn.innerHTML = '<i data-lucide="play" class="w-4 h-4"></i><span>开始模拟</span>';
+                lucide.createIcons();
+                cancelAnimationFrame(btcAnimationId);
+                cancelAnimationFrame(ethAnimationId);
+            }
+        }
+        
+        function resetSimulation() {
+            state.isRunning = false;
+            cancelAnimationFrame(btcAnimationId);
+            cancelAnimationFrame(ethAnimationId);
+            
+            // 重置 BTC 状态
+            state.btc.blockCounter = 0;
+            state.btc.blockHeight = 0;
+            state.btc.nonce = 0;
+            state.btc.nonceAttempts = 0;
+            state.btc.phase = 'idle';
+            state.btc.miningProgress = 0;
+            state.btc.blocks = [{ height: 0, hash: '000000000019d6689c085ae165831e934ff763ae46a2a6c172b3f1b60a8ce26f', timestamp: Date.now() }];
+            
+            // 重置 ETH 状态
+            state.eth.epoch = 245678;
+            state.eth.slot = 0;
+            state.eth.slotTime = 0;
+            state.eth.phase = 'idle';
+            state.eth.blockHeight = 0;
+            state.eth.blocks = [{ height: 0, slot: 0, hash: '0x0000...0000', finalized: true }];
+            state.eth.attestations = 0;
+            state.eth.justifiedCheckpoint = 0;
+            state.eth.finalizedCheckpoint = 0;
+            
+            // 重置 UI
+            document.getElementById('playPauseBtn').innerHTML = '<i data-lucide="play" class="w-4 h-4"></i><span>开始模拟</span>';
+            lucide.createIcons();
+            
+            updateBTCUI();
+            updateETHUI();
+            resetBlockchains();
+        }
+        
+        function resetBlockchains() {
+            // 重置 BTC 区块链显示
+            const btcChain = document.getElementById('btcBlockchain');
+            btcChain.innerHTML = `
+                <div class="block-item bg-amber-500/20 border border-amber-500/50 text-amber-400">
+                    <span class="font-semibold">#0</span>
+                    <span class="text-slate-500">创世块</span>
+                </div>
+            `;
+            
+            // 重置 ETH 区块链显示
+            const ethChain = document.getElementById('ethBlockchain');
+            ethChain.innerHTML = `
+                <div class="block-item bg-blue-500/20 border border-blue-500/50 text-blue-400">
+                    <span class="font-semibold">#0</span>
+                    <span class="text-slate-500">创世块</span>
+                </div>
+            `;
+        }
+        
+        // ==================== BTC 模拟 ====================
+        function runBTCSimulation() {
+            if (!state.isRunning) return;
+            
+            const now = performance.now();
+            const delta = (now - lastTime) * state.speed;
+            lastTime = now;
+            
+            switch (state.btc.phase) {
+                case 'idle':
+                    state.btc.phase = 'mempool';
+                    document.getElementById('btcStatus').textContent = 'T+0: Mempool 构建中...';
+                    document.getElementById('btcPhase').textContent = 'T+0 Mempool';
+                    animateMempoolCollection();
+                    break;
+                    
+                case 'mempool':
+                    // Mempool 动画完成后进入挖矿阶段
+                    break;
+                    
+                case 'mining':
+                    updateMining(delta);
+                    break;
+                    
+                case 'success':
+                    // 出块成功动画完成后重新开始
+                    break;
+            }
+            
+            btcAnimationId = requestAnimationFrame(runBTCSimulation);
+        }
+        
+        function animateMempoolCollection() {
+            const svg = d3.select('#btcSvg');
+            const container = document.getElementById('btcCanvas');
+            const width = container.clientWidth;
+            const height = container.clientHeight - 120;
+            const centerX = width / 2;
+            const centerY = height / 2 - 30;
+            
+            // 创建候选区块
+            const candidateLayer = svg.select('.candidate-layer');
+            candidateLayer.selectAll('*').remove();
+            
+            candidateLayer.append('rect')
+                .attr('class', 'candidate-block')
+                .attr('x', centerX - 50)
+                .attr('y', centerY - 60)
+                .attr('width', 100)
+                .attr('height', 120)
+                .attr('rx', 8)
+                .attr('fill', 'rgba(245, 158, 11, 0.15)')
+                .attr('stroke', 'rgba(245, 158, 11, 0.5)')
+                .attr('stroke-width', 2)
+                .attr('stroke-dasharray', '5,5')
+                .attr('opacity', 0)
+                .transition()
+                .duration(500)
+                .attr('opacity', 1);
+            
+            candidateLayer.append('text')
+                .attr('x', centerX)
+                .attr('y', centerY - 70)
+                .attr('text-anchor', 'middle')
+                .attr('fill', '#f59e0b')
+                .attr('font-size', 10)
+                .text('候选区块');
+            
+            // 选择高 Fee 交易移动到候选区块
+            const highFeeTxs = state.btc.transactions.filter(t => t.fee > 0.5).slice(0, 20);
+            
+            svg.select('.mempool-layer').selectAll('.tx-particle')
+                .filter(d => highFeeTxs.includes(d))
+                .transition()
+                .duration(1000 / state.speed)
+                .attr('cx', centerX + (Math.random() - 0.5) * 80)
+                .attr('cy', centerY + (Math.random() - 0.5) * 100)
+                .attr('opacity', 1)
+                .on('end', () => {
+                    if (state.btc.phase === 'mempool') {
+                        state.btc.phase = 'mining';
+                        document.getElementById('btcStatus').textContent = 'T+Ongoing: 哈希碰撞中...';
+                        document.getElementById('btcPhase').textContent = 'T+ Mining';
+                        startMiningAnimation();
+                    }
+                });
+        }
+        
+        function startMiningAnimation() {
+            const svg = d3.select('#btcSvg');
+            const container = document.getElementById('btcCanvas');
+            const width = container.clientWidth;
+            const height = container.clientHeight - 120;
+            const centerX = width / 2;
+            const centerY = height / 2 - 30;
+            
+            // 激活矿工节点
+            svg.selectAll('.miner-node')
+                .attr('opacity', 0.9)
+                .attr('r', 6);
+            
+            // 开始 Hash 粒子动画
+            animateHashParticles(centerX, centerY);
+        }
+        
+        function animateHashParticles(centerX, centerY) {
+            if (!state.isRunning || state.btc.phase !== 'mining') return;
+            
+            const svg = d3.select('#btcSvg');
+            const hashLayer = svg.select('.hash-layer');
+            
+            // 从随机矿工发射粒子
+            const randomMiner = state.btc.miners[Math.floor(Math.random() * state.btc.miners.length)];
+            
+            const particle = hashLayer.append('circle')
+                .attr('cx', randomMiner.x)
+                .attr('cy', randomMiner.y)
+                .attr('r', 2)
+                .attr('fill', '#f59e0b')
+                .attr('opacity', 0.8);
+            
+            particle.transition()
+                .duration(300 / state.speed)
+                .attr('cx', centerX + (Math.random() - 0.5) * 60)
+                .attr('cy', centerY + (Math.random() - 0.5) * 80)
+                .attr('opacity', 0)
+                .remove();
+            
+            // 继续发射
+            setTimeout(() => animateHashParticles(centerX, centerY), 50 / state.speed);
+        }
+        
+        function updateMining(delta) {
+            // 更新 Nonce 尝试
+            state.btc.nonceAttempts += Math.floor(delta * state.btc.hashRate * 10);
+            state.btc.nonce = state.btc.nonceAttempts % 0xFFFFFFFF;
+            
+            // 更新 Hash 显示
+            const hash = generateFakeHash(state.btc.nonce);
+            state.btc.currentHash = hash;
+            updateHashDisplay(hash);
+            
+            // 计算挖矿进度（概率性）
+            const targetProbability = 0.00001 * state.btc.hashRate / 500; // 基于算力调整
+            state.btc.miningProgress = Math.min(state.btc.miningProgress + delta * targetProbability * state.speed, 100);
+            
+            // 检查是否找到有效区块
+            if (state.btc.miningProgress >= 100 || (Math.random() < targetProbability * delta / 1000)) {
+                onBlockFound();
+            }
+            
+            updateBTCUI();
+        }
+        
+        function generateFakeHash(nonce) {
+            // 生成伪哈希用于显示
+            const leadingZeros = '0'.repeat(state.btc.leadingZeros);
+            const chars = '0123456789abcdef';
+            let hash = leadingZeros;
+            for (let i = hash.length; i < 64; i++) {
+                hash += chars[Math.floor(Math.random() * 16)];
+            }
+            return hash;
+        }
+        
+        function updateHashDisplay(hash) {
+            const display = document.getElementById('hashDisplay');
+            const formatted = `Hash(Header + Nonce=${state.btc.nonce.toString(16).toUpperCase()}) = 0x${hash}`;
+            display.textContent = formatted + '    ' + formatted + '    ' + formatted;
+        }
+        
+        function onBlockFound() {
+            state.btc.phase = 'success';
+            state.btc.blockHeight++;
+            state.btc.blockCounter++;
+            
+            const newBlock = {
+                height: state.btc.blockHeight,
+                hash: '0'.repeat(state.btc.leadingZeros) + generateFakeHash(state.btc.nonce).slice(state.btc.leadingZeros),
+                timestamp: Date.now(),
+                nonce: state.btc.nonce
+            };
+            state.btc.blocks.push(newBlock);
+            
+            document.getElementById('btcStatus').textContent = 'T+Success: 区块找到!';
+            document.getElementById('btcPhase').textContent = 'T+ Success';
+            
+            // 成功动画
+            animateBlockSuccess(newBlock);
+            
+            // 难度调整检查
+            if (state.btc.blockCounter >= 2016) {
+                adjustDifficulty();
+                state.btc.blockCounter = 0;
+            }
+            
+            // 更新区块计数器显示
+            document.getElementById('btcBlockCounter').textContent = `${state.btc.blockCounter} / 2016`;
+        }
+        
+        function animateBlockSuccess(block) {
+            const svg = d3.select('#btcSvg');
+            const container = document.getElementById('btcCanvas');
+            const width = container.clientWidth;
+            const height = container.clientHeight - 120;
+            const centerX = width / 2;
+            const centerY = height / 2 - 30;
+            
+            // 候选区块变实
+            const candidateBlock = svg.select('.candidate-block');
+            candidateBlock
+                .transition()
+                .duration(300)
+                .attr('fill', 'rgba(245, 158, 11, 0.4)')
+                .attr('stroke-dasharray', 'none')
+                .attr('stroke-width', 3);
+            
+            // 金色涟漪
+            for (let i = 0; i < 3; i++) {
+                setTimeout(() => {
+                    svg.select('.candidate-layer')
+                        .append('circle')
+                        .attr('cx', centerX)
+                        .attr('cy', centerY)
+                        .attr('r', 50)
+                        .attr('fill', 'none')
+                        .attr('stroke', '#f59e0b')
+                        .attr('stroke-width', 2)
+                        .attr('opacity', 0.8)
+                        .transition()
+                        .duration(1000)
+                        .attr('r', 150)
+                        .attr('opacity', 0)
+                        .remove();
+                }, i * 200);
+            }
+            
+            // 添加到区块链
+            setTimeout(() => {
+                addBlockToChain('btc', block);
+                
+                // 重置状态
+                state.btc.phase = 'idle';
+                state.btc.miningProgress = 0;
+                state.btc.nonceAttempts = 0;
+                
+                // 清理
+                svg.select('.candidate-layer').selectAll('*').remove();
+                svg.select('.hash-layer').selectAll('*').remove();
+                svg.selectAll('.miner-node').attr('opacity', 0.6).attr('r', 4);
+                
+            }, 1500 / state.speed);
+        }
+        
+        function adjustDifficulty() {
+            // 模拟难度调整
+            const avgBlockTime = 600000; // 10分钟目标
+            const actualTime = (state.btc.blocks[state.btc.blocks.length - 1].timestamp - 
+                               state.btc.blocks[Math.max(0, state.btc.blocks.length - 2016)].timestamp) / 2016;
+            
+            const adjustment = avgBlockTime / actualTime;
+            state.btc.difficulty *= adjustment;
+            state.btc.leadingZeros = Math.min(24, Math.max(16, Math.floor(state.btc.leadingZeros * adjustment)));
+            
+            document.getElementById('btcDifficulty').textContent = state.btc.difficulty.toFixed(2) + 'T';
+            document.getElementById('btcLeadingZeros').textContent = state.btc.leadingZeros;
+        }
+        
+        function updateBTCUI() {
+            document.getElementById('nonceAttempts').textContent = formatNumber(state.btc.nonceAttempts);
+            document.getElementById('btcBlockCount').textContent = state.btc.blockHeight;
+            document.getElementById('miningProgress').textContent = Math.floor(state.btc.miningProgress) + '%';
+            document.getElementById('miningBar').style.width = state.btc.miningProgress + '%';
+            document.getElementById('latestBtcHash').textContent = state.btc.blocks.length > 0 ? 
+                '0x' + state.btc.blocks[state.btc.blocks.length - 1].hash.slice(0, 32) + '...' : '等待出块...';
+        }
+        
+        // ==================== ETH 模拟 ====================
+        let ethSlotInterval;
+        
+        function runETHSimulation() {
+            if (!state.isRunning) return;
+            
+            if (state.eth.phase === 'idle') {
+                startNewSlot();
+            }
+            
+            ethAnimationId = requestAnimationFrame(runETHSimulation);
+        }
+        
+        function startNewSlot() {
+            state.eth.phase = 'init';
+            state.eth.slotTime = 0;
+            state.eth.attestations = 0;
+            
+            document.getElementById('ethStatus').textContent = 'T=0s: Slot 初始化';
+            document.getElementById('ethPhase').textContent = 'T=0s 初始化';
+            
+            // 更新 Slot 计数
+            state.eth.slot = (state.eth.slot % 32) + 1;
+            if (state.eth.slot === 1) {
+                state.eth.epoch++;
+            }
+            
+            document.getElementById('epochSlotCount').textContent = `${state.eth.slot}/32`;
+            document.getElementById('epochNumber').textContent = `Epoch #${state.eth.epoch}`;
+            document.getElementById('epochProgress').style.width = (state.eth.slot / 32 * 100) + '%';
+            document.getElementById('ethSlotProgress').textContent = `${state.eth.slot}/32`;
+            
+            // 12秒倒计时
+            let timeRemaining = 12;
+            const slotDuration = 12000 / state.speed;
+            const tickInterval = slotDuration / 12;
+            
+            clearInterval(ethSlotInterval);
+            ethSlotInterval = setInterval(() => {
+                if (!state.isRunning) {
+                    clearInterval(ethSlotInterval);
+                    return;
+                }
+                
+                timeRemaining--;
+                state.eth.slotTime = 12 - timeRemaining;
+                
+                updateSlotTimer(timeRemaining);
+                
+                // 阶段切换
+                if (state.eth.slotTime <= 4) {
+                    if (state.eth.phase === 'init') {
+                        state.eth.phase = 'proposer';
+                        selectProposer();
+                    }
+                } else if (state.eth.slotTime <= 8) {
+                    if (state.eth.phase === 'proposer') {
+                        state.eth.phase = 'attestation';
+                        startAttestationPhase();
+                    }
+                } else {
+                    if (state.eth.phase === 'attestation') {
+                        state.eth.phase = 'finalize';
+                        finalizeBlock();
+                    }
+                }
+                
+                if (timeRemaining <= 0) {
+                    clearInterval(ethSlotInterval);
+                    onSlotComplete();
+                }
+            }, tickInterval);
+        }
+        
+        function updateSlotTimer(seconds) {
+            document.getElementById('slotTimer').textContent = Math.max(0, seconds);
+            document.getElementById('slotProgress').textContent = `${12 - seconds}/12s`;
+            document.getElementById('slotBar').style.width = ((12 - seconds) / 12 * 100) + '%';
+            
+            // 更新圆环进度
+            const circumference = 2 * Math.PI * 58;
+            const offset = circumference * (seconds / 12);
+            document.getElementById('slotTimerCircle').style.strokeDashoffset = offset;
+        }
+        
+        function selectProposer() {
+            document.getElementById('ethStatus').textContent = 'T=0-4s: RANDAO 选举 Proposer';
+            document.getElementById('ethPhase').textContent = 'T=0-4s 选举';
+            
+            const svg = d3.select('#ethSvg');
+            const container = document.getElementById('ethCanvas');
+            const width = container.clientWidth;
+            const height = container.clientHeight - 120;
+            const centerX = width / 2;
+            const centerY = height / 2;
+            
+            // 随机选择 Proposer
+            const proposerIdx = Math.floor(Math.random() * state.eth.validators.length);
+            state.eth.proposer = state.eth.validators[proposerIdx];
+            
+            // RANDAO 光束动画
+            const randaoLayer = svg.select('.randao-layer');
+            randaoLayer.selectAll('*').remove();
+            
+            // 光束从中心射向 Proposer
+            randaoLayer.append('line')
+                .attr('x1', centerX)
+                .attr('y1', centerY)
+                .attr('x2', centerX)
+                .attr('y2', centerY)
+                .attr('stroke', '#3b82f6')
+                .attr('stroke-width', 3)
+                .attr('opacity', 0.8)
+                .transition()
+                .duration(500 / state.speed)
+                .attr('x2', state.eth.proposer.x)
+                .attr('y2', state.eth.proposer.y)
+                .transition()
+                .duration(500)
+                .attr('opacity', 0)
+                .remove();
+            
+            // 高亮 Proposer
+            svg.selectAll('.validator-node')
+                .filter((d, i) => i === proposerIdx)
+                .transition()
+                .duration(300)
+                .attr('r', 12)
+                .attr('fill', '#60a5fa')
+                .attr('opacity', 1);
+            
+            document.getElementById('currentProposer').textContent = `V#${proposerIdx}`;
+            
+            // 选择委员会
+            state.eth.committee = [];
+            const committeeSize = state.eth.offlineMode ? 50 : 128;
+            state.eth.attestationTarget = committeeSize;
+            
+            for (let i = 0; i < committeeSize; i++) {
+                let idx = Math.floor(Math.random() * state.eth.validators.length);
+                if (idx !== proposerIdx) {
+                    state.eth.committee.push(idx);
+                    state.eth.validators[idx].inCommittee = true;
+                }
+            }
+            
+            // 轻微高亮委员会
+            svg.selectAll('.validator-node')
+                .filter((d, i) => state.eth.committee.includes(i))
+                .attr('opacity', 0.7)
+                .attr('r', 4);
+        }
+        
+        function startAttestationPhase() {
+            document.getElementById('ethStatus').textContent = 'T=4-8s: Attestation 投票';
+            document.getElementById('ethPhase').textContent = 'T=4-8s 投票';
+            
+            const svg = d3.select('#ethSvg');
+            const container = document.getElementById('ethCanvas');
+            const width = container.clientWidth;
+            const height = container.clientHeight - 120;
+            const centerX = width / 2;
+            const centerY = height / 2;
+            
+            const attestationLayer = svg.select('.attestation-layer');
+            
+            // 委员会成员发射投票光流
+            let attestationCount = 0;
+            const targetVotes = state.eth.offlineMode ? 
+                Math.floor(state.eth.attestationTarget * 0.5) : // 掉线模式只有50%投票
+                Math.floor(state.eth.attestationTarget * 0.9);
+            
+            state.eth.committee.forEach((validatorIdx, i) => {
+                setTimeout(() => {
+                    if (!state.isRunning || state.eth.phase !== 'attestation') return;
+                    
+                    const validator = state.eth.validators[validatorIdx];
+                    
+                    // 发射光流
+                    attestationLayer.append('line')
+                        .attr('x1', validator.x)
+                        .attr('y1', validator.y)
+                        .attr('x2', validator.x)
+                        .attr('y2', validator.y)
+                        .attr('stroke', '#3b82f6')
+                        .attr('stroke-width', 1)
+                        .attr('opacity', 0.6)
+                        .transition()
+                        .duration(400 / state.speed)
+                        .attr('x2', centerX)
+                        .attr('y2', centerY)
+                        .transition()
+                        .duration(200)
+                        .attr('opacity', 0)
+                        .remove();
+                    
+                    if (attestationCount < targetVotes) {
+                        attestationCount++;
+                        state.eth.attestations = attestationCount;
+                        updateAttestationUI();
+                    }
+                }, i * (2000 / state.speed / state.eth.committee.length));
+            });
+        }
+        
+        function updateAttestationUI() {
+            const percentage = (state.eth.attestations / state.eth.attestationTarget * 100).toFixed(1);
+            document.getElementById('attestationPercent').textContent = percentage + '%';
+            document.getElementById('attestationBar').style.width = percentage + '%';
+            
+            // 超过 2/3 阈值时改变颜色
+            if (percentage >= 66.67) {
+                document.getElementById('attestationBar').classList.remove('from-blue-600', 'to-cyan-400');
+                document.getElementById('attestationBar').classList.add('from-green-500', 'to-emerald-400');
+            }
+        }
+        
+        function finalizeBlock() {
+            const attestationRatio = state.eth.attestations / state.eth.attestationTarget;
+            
+            if (attestationRatio >= 0.667) {
+                document.getElementById('ethStatus').textContent = 'T=12s: 区块确认!';
+                document.getElementById('ethPhase').textContent = 'T=12s 确认';
+                
+                // 中心区块发光
+                const svg = d3.select('#ethSvg');
+                const container = document.getElementById('ethCanvas');
+                const width = container.clientWidth;
+                const height = container.clientHeight - 120;
+                const centerX = width / 2;
+                const centerY = height / 2;
+                
+                svg.select('.center-block')
+                    .transition()
+                    .duration(300)
+                    .attr('fill', 'rgba(34, 197, 94, 0.3)')
+                    .attr('stroke', '#22c55e')
+                    .attr('stroke-dasharray', 'none');
+                
+                // 添加光环
+                svg.select('.block-layer')
+                    .append('circle')
+                    .attr('cx', centerX)
+                    .attr('cy', centerY)
+                    .attr('r', 40)
+                    .attr('fill', 'none')
+                    .attr('stroke', '#22c55e')
+                    .attr('stroke-width', 2)
+                    .attr('opacity', 1)
+                    .transition()
+                    .duration(800)
+                    .attr('r', 100)
+                    .attr('opacity', 0)
+                    .remove();
+                
+            } else {
+                document.getElementById('ethStatus').textContent = 'T=12s: 投票不足，延迟出块';
+                document.getElementById('ethPhase').textContent = 'T=12s 延迟';
+            }
+        }
+        
+        function onSlotComplete() {
+            const attestationRatio = state.eth.attestations / state.eth.attestationTarget;
+            
+            if (attestationRatio >= 0.667) {
+                state.eth.blockHeight++;
+                
+                const newBlock = {
+                    height: state.eth.blockHeight,
+                    slot: state.eth.slot + (state.eth.epoch - 245678) * 32,
+                    hash: '0x' + Array(64).fill(0).map(() => '0123456789abcdef'[Math.floor(Math.random() * 16)]).join(''),
+                    finalized: false
+                };
+                state.eth.blocks.push(newBlock);
+                
+                addBlockToChain('eth', newBlock);
+                
+                // Casper FFG 检查点更新
+                if (state.eth.slot === 32) {
+                    state.eth.justifiedCheckpoint = state.eth.blockHeight;
+                    if (state.eth.justifiedCheckpoint > state.eth.finalizedCheckpoint + 1) {
+                        state.eth.finalizedCheckpoint = state.eth.justifiedCheckpoint - 1;
+                    }
+                    document.getElementById('justifiedCheckpoint').textContent = `#${state.eth.justifiedCheckpoint}`;
+                    document.getElementById('finalizedCheckpoint').textContent = `#${state.eth.finalizedCheckpoint}`;
+                }
+            }
+            
+            document.getElementById('ethBlockCount').textContent = state.eth.blockHeight;
+            
+            // 重置并开始新 Slot
+            resetETHVisuals();
+            setTimeout(() => {
+                if (state.isRunning) {
+                    state.eth.phase = 'idle';
+                }
+            }, 500 / state.speed);
+        }
+        
+        function resetETHVisuals() {
+            const svg = d3.select('#ethSvg');
+            
+            // 重置验证者节点
+            svg.selectAll('.validator-node')
+                .transition()
+                .duration(300)
+                .attr('r', 3)
+                .attr('fill', '#3b82f6')
+                .attr('opacity', 0.4);
+            
+            // 重置中心区块
+            svg.select('.center-block')
+                .transition()
+                .duration(300)
+                .attr('fill', 'rgba(59, 130, 246, 0.1)')
+                .attr('stroke', 'rgba(59, 130, 246, 0.3)')
+                .attr('stroke-dasharray', '5,5');
+            
+            // 清理层
+            svg.select('.randao-layer').selectAll('*').remove();
+            svg.select('.attestation-layer').selectAll('*').remove();
+            
+            // 重置投票 UI
+            document.getElementById('attestationPercent').textContent = '0%';
+            document.getElementById('attestationBar').style.width = '0%';
+            document.getElementById('attestationBar').classList.remove('from-green-500', 'to-emerald-400');
+            document.getElementById('attestationBar').classList.add('from-blue-600', 'to-cyan-400');
+        }
+        
+        function updateETHUI() {
+            document.getElementById('ethEpoch').textContent = state.eth.epoch;
+            document.getElementById('ethSlotProgress').textContent = `${state.eth.slot} / 32`;
+        }
+        
+        // ==================== 区块链显示 ====================
+        function addBlockToChain(chain, block) {
+            const container = document.getElementById(chain === 'btc' ? 'btcBlockchain' : 'ethBlockchain');
+            const color = chain === 'btc' ? 'amber' : 'blue';
+            
+            // 添加链接
+            const link = document.createElement('div');
+            link.className = 'chain-link';
+            container.appendChild(link);
+            
+            // 添加区块
+            const blockEl = document.createElement('div');
+            blockEl.className = `block-item bg-${color}-500/20 border border-${color}-500/50 text-${color}-400`;
+            blockEl.innerHTML = `
+                <span class="font-semibold">#${block.height}</span>
+                <span class="text-slate-500 text-xs">${block.hash.slice(0, 6)}...</span>
+            `;
+            
+            // 使用 GSAP 动画添加
+            gsap.from(blockEl, {
+                scale: 0,
+                opacity: 0,
+                duration: 0.5,
+                ease: 'back.out(1.7)'
+            });
+            
+            container.appendChild(blockEl);
+            container.scrollLeft = container.scrollWidth;
+            
+            // 51%攻击分叉模拟
+            if (chain === 'btc' && state.btc.attackMode && Math.random() < 0.3) {
+                const forkLink = document.createElement('div');
+                forkLink.className = 'chain-link bg-red-500';
+                forkLink.style.transform = 'rotate(-20deg)';
+                container.appendChild(forkLink);
+                
+                const forkBlock = document.createElement('div');
+                forkBlock.className = 'block-item bg-red-500/20 border border-red-500/50 text-red-400';
+                forkBlock.innerHTML = `
+                    <span class="font-semibold">#${block.height}</span>
+                    <span class="text-slate-500 text-xs">FORK</span>
+                `;
+                forkBlock.style.marginTop = '-30px';
+                container.appendChild(forkBlock);
+            }
+        }
+        
+        // ==================== 图表 ====================
+        function initBlockTimeChart() {
+            const container = document.getElementById('blockTimeChart');
+            const width = container.clientWidth;
+            const height = 96;
+            
+            const svg = d3.select(container)
+                .append('svg')
+                .attr('width', width)
+                .attr('height', height);
+            
+            // BTC 出块时间分布（约10分钟）
+            const btcData = Array.from({length: 20}, () => Math.random() * 8 + 6);
+            const ethData = Array.from({length: 20}, () => 12 + Math.random() * 2 - 1);
+            
+            const xScale = d3.scaleLinear().domain([0, 19]).range([20, width - 20]);
+            const yScale = d3.scaleLinear().domain([0, 15]).range([height - 20, 10]);
+            
+            // BTC 线
+            const btcLine = d3.line()
+                .x((d, i) => xScale(i))
+                .y(d => yScale(d))
+                .curve(d3.curveMonotoneX);
+            
+            svg.append('path')
+                .datum(btcData)
+                .attr('fill', 'none')
+                .attr('stroke', '#f59e0b')
+                .attr('stroke-width', 2)
+                .attr('d', btcLine);
+            
+            // ETH 线
+            const ethLine = d3.line()
+                .x((d, i) => xScale(i))
+                .y(d => yScale(d / 50)) // 缩放到同一坐标系
+                .curve(d3.curveMonotoneX);
+            
+            svg.append('path')
+                .datum(ethData)
+                .attr('fill', 'none')
+                .attr('stroke', '#3b82f6')
+                .attr('stroke-width', 2)
+                .attr('d', ethLine);
+            
+            // 图例
+            svg.append('text').attr('x', 25).attr('y', 15).attr('fill', '#f59e0b').attr('font-size', 8).text('BTC ~10min');
+            svg.append('text').attr('x', 25).attr('y', 25).attr('fill', '#3b82f6').attr('font-size', 8).text('ETH ~12s');
+        }
+        
+        // ==================== 工具函数 ====================
+        function formatNumber(num) {
+            if (num >= 1e12) return (num / 1e12).toFixed(2) + 'T';
+            if (num >= 1e9) return (num / 1e9).toFixed(2) + 'B';
+            if (num >= 1e6) return (num / 1e6).toFixed(2) + 'M';
+            if (num >= 1e3) return (num / 1e3).toFixed(2) + 'K';
+            return num.toString();
+        }
+        
+        // 窗口大小变化时重新初始化画布
+        let resizeTimeout;
+        window.addEventListener('resize', () => {
+            clearTimeout(resizeTimeout);
+            resizeTimeout = setTimeout(() => {
+                const wasRunning = state.isRunning;
+                if (wasRunning) toggleSimulation();
+                
+                d3.select('#btcSvg').selectAll('*').remove();
+                d3.select('#ethSvg').selectAll('*').remove();
+                
+                initBTCCanvas();
+                initETHCanvas();
+                
+                if (wasRunning) toggleSimulation();
+            }, 250);
+        });
+    </script>
+</body>
+</html>
